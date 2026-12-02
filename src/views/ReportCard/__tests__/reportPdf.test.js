@@ -55,6 +55,32 @@ describe('generateReportPdf', () => {
     expect(text).toContain('Amna')
   }, 60000)
 
+  it('prints the Grade in September and keeps an earlier year\'s own grade and attendance', async () => {
+    const { getMergedFormDataForReport } = await import('../utils/reportPdf')
+    const current = { label: '2026-2027', startDate: '2026-09-02' }
+    // Student S1 is in grade 7 now; this report was written last year for grade 6.
+    const lastYear = { id: 'd3', studentId: 'S1', reportCardType: '1-6-report-card', term: 'term2', schoolYear: '2025-2026',
+      formData: { student: 'Amna Khan', grade: '6', daysAbsent: 4, totalDaysAbsent: 9 } }
+    const merged = await getMergedFormDataForReport({}, lastYear, { current })
+    expect(merged).toMatchObject({ grade: '6', nextGrade: '7', daysAbsent: 4, totalDaysAbsent: 9, OEN: '123456789' })
+
+    const thisYear = { ...lastYear, id: 'd4', schoolYear: '2026-2027', formData: { student: 'Amna Khan', grade: '6' } }
+    expect(await getMergedFormDataForReport({}, thisYear, { current })).toMatchObject({ grade: '7', nextGrade: '8', daysAbsent: 3 })
+
+    // The template's "Grade in September" field receives the value.
+    const marked = { ...lastYear, formData: { ...lastYear.formData, nextGrade: 'SEPTMARK' } }
+    const text = await pdfText(await generateReportPdf({}, marked, { reportCardTypes: TYPES }))
+    expect(text).toContain('SEPTMARK')
+  }, 60000)
+
+  it('keeps the saved OEN when the student record has none', async () => {
+    const { getMergedFormDataForReport } = await import('../utils/reportPdf')
+    const report = { id: 'd5', studentId: 'MISSING', reportCardType: '1-6-report-card', term: 'term1', schoolYear: '2025-2026',
+      selectedStudent: { id: 'MISSING', fullName: 'Abdel Test', grade: '4' }, formData: { grade: '4', OEN: '555666777' } }
+    const merged = await getMergedFormDataForReport({}, report, { current: { label: '2026-2027', startDate: '2026-09-02' } })
+    expect(merged.OEN).toBe('555666777')
+  })
+
   it('refuses an unknown report type', async () => {
     await expect(generateReportPdf({}, { reportCardType: 'nope' }, { reportCardTypes: TYPES })).rejects.toThrow('Unknown report type')
   })

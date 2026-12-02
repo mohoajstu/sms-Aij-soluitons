@@ -41,6 +41,7 @@ import { collection, query, where, getDocs, orderBy, deleteDoc, doc } from 'fire
 import useAuth from '../../Firebase/useAuth'
 import PrintPdfButton from './Components/PrintPdfButton'
 import { REPORT_CARD_TYPES } from './utils'
+import { matchesSearchText, normalizeGradeLabel } from './utils/reportSearch'
 
 /**
  * Table listing the current teacher's previously generated report cards.
@@ -48,12 +49,15 @@ import { REPORT_CARD_TYPES } from './utils'
  * already write a document each time a PDF is created (see ReportCard/index.js).
  */
 const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const isAdmin = role === 'admin'
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [reportCards, setReportCards] = useState([])
   const [draftReports, setDraftReports] = useState([])
   const [filterType, setFilterType] = useState('')
+  const [searchText, setSearchText] = useState('')
+  const [gradeFilter, setGradeFilter] = useState('')
   const [showDrafts, setShowDrafts] = useState(true)
   const [previewDraft, setPreviewDraft] = useState(null)
   const [error, setError] = useState(null)
@@ -145,13 +149,15 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
 
         const [storedFiles, drafts, publishedSnapshot] = await Promise.all([
           fetchFromStorage().catch(() => []), fetchDrafts(),
-          getDocs(query(collection(firestore, 'reportCards'), where('uid', '==', user.uid))),
+          // Admins see every published report in the school, not only their own uploads.
+          getDocs(isAdmin ? collection(firestore, 'reportCards') : query(collection(firestore, 'reportCards'), where('uid', '==', user.uid))),
         ])
         const published = publishedSnapshot.docs.map((snapshot) => {
           const data = snapshot.data()
           return { ...data, id: snapshot.id, type: data.type || data.reportCardType,
             createdAtMs: data.createdAt?.toDate?.()?.getTime() || new Date(data.createdAt || 0).getTime(),
-            student: data.studentName || '—', status: 'completed' }
+            student: (data.studentName || '—').replace(/-/g, ' '), grade: normalizeGradeLabel(data.grade),
+            status: 'completed' }
         })
         // Firestore supplies period metadata and approved copies outside the teacher storage folder.
         const publishedPaths = new Set(published.map((record) => record.filePath).filter(Boolean))
@@ -171,7 +177,7 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
     }
 
     fetchData()
-  }, [user])
+  }, [user, isAdmin])
 
   // Handle draft actions
   const handleEditDraft = (draft) => {
@@ -209,9 +215,11 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
   // Combine and filter reports
   const allReports = reportScope.records.filter((r) => showDrafts || r.status !== 'draft')
 
-  const filteredReports = filterType
-    ? allReports.filter((rc) => rc.type === filterType)
-    : allReports
+  const gradeOf = (rc) => rc.grade || normalizeGradeLabel(rc.formData?.grade || rc.selectedStudent?.grade)
+  const filteredReports = allReports.filter((rc) =>
+    (!filterType || rc.type === filterType) &&
+    (!gradeFilter || gradeOf(rc) === gradeFilter) &&
+    matchesSearchText({ ...rc, studentName: rc.student, grade: gradeOf(rc), reportCardTypeName: REPORT_CARD_TYPES.find((t) => t.id === rc.type)?.name }, searchText))
 
   // Sort all reports by date (newest first)
   filteredReports.sort((a, b) => b.createdAtMs - a.createdAtMs)
@@ -250,47 +258,35 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
     label: getTypeName(id),
   }))
 
-  if (filteredReports.length === 0) {
-    return (
-      <Box sx={{ p: 2 }}>
-        <ReportScopeFilter scope={reportScope} />
-        <Box mb={3} display="flex" gap={2} alignItems="center" flexWrap="wrap">
-          <Autocomplete
-            options={[]}
-            renderInput={(params) => <TextField {...params} label="Filter by Type" />}
-            clearOnEscape
-            sx={{ width: 300 }}
-            disabled
-          />
-          <FormControlLabel
-            control={
-              <Switch
-                checked={showDrafts}
-                onChange={(e) => setShowDrafts(e.target.checked)}
-                color="primary"
-              />
-            }
-            label="Show Drafts"
-          />
-        </Box>
-        <Typography variant="body1" color="textSecondary">
-          No reports in this school year and term. Choose another reporting period to view earlier records.
-        </Typography>
-        <Typography variant="body2" color="textSecondary" mt={1} textAlign="right">
-          Showing 0 report cards (0 drafts, 0 completed)
-        </Typography>
-      </Box>
-    )
-  }
+  const gradeRank = (g) => (g === 'JK' ? -2 : g === 'SK' ? -1 : parseInt(g, 10) || 99)
+  const gradeOptions = [...new Set(allReports.map(gradeOf).filter(Boolean))].sort((a, b) => gradeRank(a) - gradeRank(b))
 
-  return (
-    <Box className="rc-report-table-container" mt={2}>
+  const controls = (
+    <>
       <ReportScopeFilter scope={reportScope} />
-      {/* Filter and Controls */}
       <Box mb={3} display="flex" gap={2} alignItems="center" flexWrap="wrap">
+        <TextField
+          label="Search student or teacher"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          sx={{ width: 280 }}
+        />
+        <TextField
+          select
+          label="Grade"
+          value={gradeFilter}
+          onChange={(e) => setGradeFilter(e.target.value)}
+          SelectProps={{ native: true }}
+          InputLabelProps={{ shrink: true }}
+          sx={{ width: 140 }}
+        >
+          <option value="">All grades</option>
+          {gradeOptions.map((g) => <option key={g} value={g}>{/^\d+$/.test(g) ? `Grade ${g}` : g}</option>)}
+        </TextField>
         <Autocomplete
           options={typeOptions}
           getOptionLabel={(opt) => (typeof opt === 'string' ? getTypeName(opt) : opt.label)}
+          isOptionEqualToValue={(opt, val) => opt.id === val.id}
           value={filterType ? { id: filterType, label: getTypeName(filterType) } : null}
           onChange={(e, val) => setFilterType(val?.id || '')}
           renderInput={(params) => <TextField {...params} label="Filter by Type" />}
@@ -308,6 +304,26 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
           label="Show Drafts"
         />
       </Box>
+    </>
+  )
+
+  if (filteredReports.length === 0) {
+    return (
+      <Box sx={{ p: 2 }}>
+        {controls}
+        <Typography variant="body1" color="textSecondary">
+          No reports match these filters. Choose another school year or term (or All school years), or clear the search.
+        </Typography>
+        <Typography variant="body2" color="textSecondary" mt={1} textAlign="right">
+          Showing 0 report cards (0 drafts, 0 completed)
+        </Typography>
+      </Box>
+    )
+  }
+
+  return (
+    <Box className="rc-report-table-container" mt={2}>
+      {controls}
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -316,6 +332,7 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
               <TableCell>Status</TableCell>
               <TableCell>Type</TableCell>
               <TableCell>Student</TableCell>
+              <TableCell>Grade</TableCell>
               <TableCell>Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -334,6 +351,7 @@ const PastReportCardsTable = ({ onEditDraft: onEditDraftCallback }) => {
                 </TableCell>
                 <TableCell>{getTypeName(rc.type)}<small className="d-block text-body-secondary">{getReportTerm(rc) === 'unknown' ? 'Term not recorded' : getReportTerm(rc) === 'term1' ? 'Term 1' : 'Term 2'}</small></TableCell>
                 <TableCell>{rc.student}</TableCell>
+                <TableCell>{gradeOf(rc) ? (/^\d+$/.test(gradeOf(rc)) ? `Grade ${gradeOf(rc)}` : gradeOf(rc)) : '—'}</TableCell>
                 <TableCell>
                   {rc.status === 'draft' ? (
                     <Box display="flex" gap={1}>

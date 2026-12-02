@@ -6,6 +6,8 @@ import { useReportScope } from '../utils/useReportScope'
 import ReportScopeFilter from './ReportScopeFilter'
 import { PDF_RENDER_VERSION } from '../utils/classPrint'
 import PrintPdfButton from './PrintPdfButton'
+import { printPdfBytes } from '../utils/printPdf'
+import { matchesSearchText, normalizeGradeLabel } from '../utils/reportSearch'
 import { buildReportPdf, getMergedFormDataForReport } from '../utils/reportPdf'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
@@ -38,7 +40,7 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilCheck, cilX, cilUser, cilCloudDownload, cilFilter, cilSearch, cilPencil, cilFindInPage, cilReload, cilChevronLeft, cilChevronRight } from '@coreui/icons'
-import { collection, getDocs, query, where, orderBy, updateDoc, doc, getDoc, addDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, getDocs, query, where, updateDoc, doc, getDoc, addDoc, serverTimestamp } from 'firebase/firestore'
 import { firestore, storage } from '../../../Firebase/firebase'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import useAuth from '../../../Firebase/useAuth'
@@ -74,6 +76,7 @@ const AdminReportCardReview = () => {
   const [reapproveMessage, setReapproveMessage] = useState('')
   const reapproveMessageTimeoutRef = useRef(null)
   const [versionHistory, setVersionHistory] = useState([])
+  const [printingSaved, setPrintingSaved] = useState(false)
   const { user, role } = useAuth()
   const reportScope = useReportScope(reportCards)
 
@@ -188,12 +191,10 @@ const AdminReportCardReview = () => {
       setError(null)
 
       try {
-        // Load all report card drafts
-        const draftsQuery = query(
-          collection(firestore, 'reportCardDrafts'),
-          orderBy('lastModified', 'desc')
-        )
-        const draftsSnapshot = await getDocs(draftsQuery)
+        // Load all report card drafts. No orderBy: Firestore leaves out every
+        // document missing the ordered field, which hid older reports saved
+        // without lastModified. The list is sorted in the browser instead.
+        const draftsSnapshot = await getDocs(collection(firestore, 'reportCardDrafts'))
 
         const reportCardsList = []
         draftsSnapshot.forEach((doc) => {
@@ -202,8 +203,8 @@ const AdminReportCardReview = () => {
           reportCardsList.push({
             ...data,
             id: doc.id,
-            studentName: data.studentName,
-            teacherName: data.teacherName,
+            studentName: data.studentName || data.selectedStudent?.fullName || data.formData?.student || '',
+            teacherName: data.teacherName || '',
             reportCardType: data.reportCardType,
             reportCardTypeName: data.reportCardTypeName,
             status: data.adminReviewStatus || 'pending', // pending, approved, needs_revision
@@ -212,7 +213,7 @@ const AdminReportCardReview = () => {
             formData: data.formData,
             selectedStudent: data.selectedStudent,
             createdAt: data.createdAt?.toDate?.() || data.createdAt || null,
-            grade: grade, // Extract grade for filtering
+            grade: normalizeGradeLabel(grade), // Extract grade for filtering
             tarbiyahId: data.tarbiyahId || data.selectedStudent?.schoolId || data.selectedStudent?.id || '',
             adminReviewedAt: data.adminReviewedAt?.toDate?.() || null,
             finalPdfUrl: data.finalPdfUrl || null,
@@ -223,7 +224,7 @@ const AdminReportCardReview = () => {
         setReportCards(reportCardsList)
 
         // Extract unique teachers
-        const uniqueTeachers = [...new Set(reportCardsList.map(rc => rc.teacherName))].map(name => ({
+        const uniqueTeachers = [...new Set(reportCardsList.map(rc => rc.teacherName).filter(Boolean))].sort().map(name => ({
           name,
           id: name
         }))
@@ -231,10 +232,9 @@ const AdminReportCardReview = () => {
 
         // Extract unique grades
         const uniqueGrades = [...new Set(reportCardsList.map(rc => rc.grade).filter(g => g))].sort((a, b) => {
-          // Sort grades numerically
-          const aNum = parseInt(a) || 0
-          const bNum = parseInt(b) || 0
-          return aNum - bNum
+          // Kindergarten first, then grades numerically
+          const rank = (g) => (g === 'JK' ? -2 : g === 'SK' ? -1 : parseInt(g, 10) || 99)
+          return rank(a) - rank(b)
         })
         setGrades(uniqueGrades)
       } catch (err) {
@@ -286,7 +286,7 @@ const AdminReportCardReview = () => {
         throw new Error('Report card type configuration not found')
       }
 
-      let mergedFormData = await getMergedFormDataForReport(firestore, reportCard)
+      let mergedFormData = await getMergedFormDataForReport(firestore, reportCard, { current: reportScope.current })
       let mediansChanged = false
 
       if (reportCard.reportCardType === '7-8-report-card' && (reportCard.term || 'term1') === 'term1') {
@@ -387,7 +387,7 @@ const AdminReportCardReview = () => {
         throw new Error('Report card type configuration not found')
       }
 
-      let mergedFormData = await getMergedFormDataForReport(firestore, reportCard)
+      let mergedFormData = await getMergedFormDataForReport(firestore, reportCard, { current: reportScope.current })
       let mediansChanged = false
 
       if (reportCard.reportCardType === '7-8-report-card' && (reportCard.term || 'term1') === 'term1') {
@@ -500,7 +500,7 @@ const AdminReportCardReview = () => {
   // Batch re-approve selected approved reports
   const batchReapproveSelected = async () => {
     const reportsToReapprove = reportScope.records.filter(rc =>
-      reportScope.year === reportScope.current.label && rc.status === 'approved' && selectedForReapproval.has(rc.id)
+      getReportYear(rc, reportScope.current) === reportScope.current.label && rc.status === 'approved' && selectedForReapproval.has(rc.id)
     )
 
     if (reportsToReapprove.length === 0) {
@@ -583,7 +583,8 @@ const AdminReportCardReview = () => {
   // Batch approve all reports for a specific grade
   const batchApproveByGrade = async (grade) => {
     const reportsToApprove = filteredReportCards.filter(
-      rc => rc.grade === grade && rc.status === 'pending'
+      rc => rc.grade === grade && rc.status === 'pending' &&
+        getReportYear(rc, reportScope.current) === reportScope.current.label
     )
 
     if (reportsToApprove.length === 0) {
@@ -619,10 +620,7 @@ const AdminReportCardReview = () => {
 
   // Filter report cards
   const filteredReportCards = reportScope.records.filter(rc => {
-    const matchesSearch = !searchTerm || 
-      rc.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      rc.teacherName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      rc.reportCardTypeName.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesSearch = matchesSearchText(rc, searchTerm)
 
     const matchesStatus = statusFilter === 'all' || rc.status === statusFilter
     const matchesTeacher = teacherFilter === 'all' || rc.teacherName === teacherFilter
@@ -659,7 +657,8 @@ const AdminReportCardReview = () => {
   // Sort filtered list by lastModified desc (most recent first)
   const sortedFilteredReportCards = useMemo(() => {
     return [...filteredReportCards].sort((a, b) => {
-      return (new Date(b.lastModified) || 0) - (new Date(a.lastModified) || 0)
+      const time = (value) => (value ? new Date(value).getTime() || 0 : 0)
+      return time(b.lastModified || b.createdAt) - time(a.lastModified || a.createdAt)
     })
   }, [filteredReportCards])
 
@@ -736,6 +735,23 @@ const AdminReportCardReview = () => {
       alert('Failed to load report card data. Please try again.')
     } finally {
       setLoadingPdf(false)
+    }
+  }
+
+  // Build the PDF from the saved report and print it, without saving or publishing anything.
+  const printSavedReport = async (reportCard) => {
+    setPrintingSaved(true)
+    try {
+      const reportCardType = REPORT_CARD_TYPES.find((t) => t.id === reportCard.reportCardType)
+      if (!reportCardType?.pdfPath) throw new Error('Report card type configuration not found')
+      const formData = await getMergedFormDataForReport(firestore, reportCard, { current: reportScope.current })
+      const studentName = (formData.student || reportCard.studentName || 'student').replace(/\s+/g, '-')
+      await printPdfBytes(await buildReportPdf(reportCardType, formData, studentName, 'Admin Print'))
+    } catch (err) {
+      console.error('Error printing saved report card:', err)
+      alert(`Could not print this report card: ${err.message}`)
+    } finally {
+      setPrintingSaved(false)
     }
   }
 
@@ -1034,7 +1050,7 @@ const AdminReportCardReview = () => {
 
           {/* Batch Approval Section - Show when there are pending reports in filtered results */}
           {(() => {
-            const pendingInFilter = filteredReportCards.filter(rc => reportScope.year === reportScope.current.label && rc.status === 'pending')
+            const pendingInFilter = filteredReportCards.filter(rc => getReportYear(rc, reportScope.current) === reportScope.current.label && rc.status === 'pending')
             return pendingInFilter.length > 0 && (
               <CRow className="mb-3">
                 <CCol>
@@ -1072,7 +1088,7 @@ const AdminReportCardReview = () => {
                           color="success"
                           size="sm"
                           onClick={async () => {
-                            const pendingReports = filteredReportCards.filter(rc => rc.status === 'pending')
+                            const pendingReports = filteredReportCards.filter(rc => rc.status === 'pending' && getReportYear(rc, reportScope.current) === reportScope.current.label)
                             if (pendingReports.length === 0) {
                               alert('No pending reports to approve in the current filter.')
                               return
@@ -1269,7 +1285,7 @@ const AdminReportCardReview = () => {
                           View
                         </CButton>
                         
-                        {reportScope.year === reportScope.current.label && reportCard.status === 'pending' && (
+                        {getReportYear(reportCard, reportScope.current) === reportScope.current.label && reportCard.status === 'pending' && (
                           <>
                             <CButton
                               color="success"
@@ -1301,7 +1317,7 @@ const AdminReportCardReview = () => {
                           </>
                         )}
                         
-                        {reportScope.year === reportScope.current.label && reportCard.status === 'needs_revision' && (
+                        {getReportYear(reportCard, reportScope.current) === reportScope.current.label && reportCard.status === 'needs_revision' && (
                           <CButton
                             color="success"
                             size="sm"
@@ -1442,6 +1458,16 @@ const AdminReportCardReview = () => {
                   <strong>Teacher:</strong> {selectedReportCardData.teacherName}
                 </CCol>
               </CRow>
+              <CAlert color="light" className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>
+                  {getReportYear(selectedReportCardData, reportScope.current)} ·{' '}
+                  {getReportTerm(selectedReportCardData) === 'term1' ? 'Term 1' : getReportTerm(selectedReportCardData) === 'term2' ? 'Term 2' : 'Term not recorded'}
+                  {' '}· Print a fresh copy built from the saved report (Grade in September and OEN included). Nothing is saved or sent to parents.
+                </span>
+                <CButton color="primary" size="sm" disabled={printingSaved} onClick={() => printSavedReport(selectedReportCardData)}>
+                  {printingSaved ? <><CSpinner size="sm" className="me-1" />Preparing...</> : 'Print from saved data'}
+                </CButton>
+              </CAlert>
               <CRow className="mb-3">
                 <CCol md={6}>
                   <strong>Report Type:</strong> {selectedReportCardData.reportCardTypeName}
@@ -1512,7 +1538,7 @@ const AdminReportCardReview = () => {
                           <CButton
                             color="outline-primary"
                             size="sm"
-                            disabled={reportScope.year !== reportScope.current.label}
+                            disabled={getReportYear(selectedReportCardData, reportScope.current) !== reportScope.current.label}
                             onClick={() => handleRestoreVersion(version)}
                           >
                             Restore

@@ -11,6 +11,7 @@ const ReportScopeFilter = ({ scope }) => {
         {scope.years.map((year) => <option key={year} value={year}>
           {year === 'unknown' ? 'Year not recorded' : year}{year === scope.current.label ? ' (current)' : ''}
         </option>)}
+        <option value="all">All school years</option>
       </select>
     </div>
     <div>
@@ -22,7 +23,7 @@ const ReportScopeFilter = ({ scope }) => {
       </select>
     </div>
     <p className="text-body-secondary mb-1" role="status">
-      {scope.ready ? `${scope.records.length} report(s) in this school year and term. Earlier reports remain in their own school year.` : 'Loading reporting period…'}
+      {scope.ready ? `${scope.records.length} report(s) in ${scope.year === 'all' ? 'all school years' : 'this school year'} and ${scope.term === 'all' ? 'all terms' : 'term'}. Earlier reports remain in their own school year.` : 'Loading reporting period…'}
     </p>
   </div>
 }
