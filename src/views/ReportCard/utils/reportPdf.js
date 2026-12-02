@@ -10,7 +10,10 @@ import { PDFDocument } from 'pdf-lib'
 import { exportProgressReport1to6 } from '../exportProgressReport1to6'
 import { exportProgressReport7to8 } from '../exportProgressReport7to8'
 import { exportKGInitialObservations } from '../exportKGInitialObservations'
-import { mergeFormDataWithStudent } from './mergeFormDataWithStudent'
+import { getStudentOen, mergeFormDataWithStudent } from './mergeFormDataWithStudent'
+import { applySeptemberPlacement } from './septemberPlacement'
+import { getReportTerm, getReportYear } from './reportScope'
+import { fetchSchoolYearSettings } from './schoolYear'
 import {
   fillPDFFormWithData,
   updateAllFieldAppearances,
@@ -20,8 +23,17 @@ import {
   drawTextIntoField,
 } from '../pdfFillingUtils'
 
-/** Report data with the student's latest name, OEN, grade and attendance filled in. */
-export const getMergedFormDataForReport = async (db, reportCard) => {
+/**
+ * Report data with the student's latest name and OEN filled in. A report
+ * from the current school year also takes the student's current grade and
+ * attendance; one from an earlier year keeps the grade and attendance it
+ * was written with, because the student record has moved on since.
+ * Term 2 report cards get their "Grade in September" when it was never saved.
+ */
+export const getMergedFormDataForReport = async (db, reportCard, { current } = {}) => {
+  const schoolYear = current || (await fetchSchoolYearSettings(db))
+  const reportYear = getReportYear(reportCard, schoolYear)
+  const keepReportedValues = reportYear !== schoolYear.label
   let latestStudent = reportCard.selectedStudent || null
   const studentId = reportCard.studentId || reportCard.selectedStudent?.id || ''
   if (studentId) {
@@ -37,7 +49,7 @@ export const getMergedFormDataForReport = async (db, reportCard) => {
           firstName: studentData.personalInfo?.firstName || '',
           lastName: studentData.personalInfo?.lastName || '',
           grade: studentData.grade || studentData.program || '',
-          oen: studentData.schooling?.oen || studentData.oen || studentData.OEN || '',
+          oen: getStudentOen(studentData),
           schoolId: studentData.schoolId || studentData.id || studentSnap.id,
           currentTermAbsenceCount: studentData.attendanceStats?.currentTermAbsenceCount ?? 0,
           yearAbsenceCount: studentData.attendanceStats?.yearAbsenceCount ?? 0,
@@ -50,9 +62,16 @@ export const getMergedFormDataForReport = async (db, reportCard) => {
     }
   }
 
-  return latestStudent
-    ? mergeFormDataWithStudent(reportCard.formData || {}, latestStudent)
-    : reportCard.formData || {}
+  const saved = reportCard.formData || {}
+  const historicalGrade = saved.grade || reportCard.selectedStudent?.grade || reportCard.grade || ''
+  const reportData = keepReportedValues ? { ...saved, grade: historicalGrade } : saved
+  const merged = latestStudent
+    ? mergeFormDataWithStudent(reportData, latestStudent, { keepReportedValues })
+    : reportData
+  // The saved report is this student's own, so its OEN is a safe fallback.
+  const oen = merged.OEN || merged.oen || saved.OEN || saved.oen || ''
+  const withOen = oen ? { ...merged, OEN: oen, oen } : merged
+  return applySeptemberPlacement(withOen, reportCard.reportCardType, getReportTerm(reportCard))
 }
 
 export const exportGenericReport = async (pdfPath, formData, context = 'Admin Approval') => {

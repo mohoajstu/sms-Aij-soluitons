@@ -19,8 +19,9 @@ export const getReportTerm = (record) => {
   const match = String(record.id || '').match(/_(term[12])$/)
   return match?.[1] || UNKNOWN_TERM
 }
+export const ALL_YEARS = 'all'
 export const matchesReportScope = (record, year, term, current) =>
-  getReportYear(record, current) === year && (term === 'all' || getReportTerm(record) === term)
+  (year === ALL_YEARS || getReportYear(record, current) === year) && (term === 'all' || getReportTerm(record) === term)
 export const draftDocumentId = (uid, studentId, type, term, year) => {
   if (!uid || !studentId || !type || !['term1', 'term2'].includes(term) || !/^\d{4}-\d{4}$/.test(year || '')) {
     throw new Error('A student, report type, school year and term are required before saving.')

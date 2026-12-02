@@ -1,10 +1,19 @@
 {
-  "name": "Render all report PDF pages before printing stored reports",
+  "name": "Historical report card filters and saved-data printing for OSR copies",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
-  "baseAsset": "/assets/index-l0lTPeWh.js",
+  "baseAsset": "/assets/index-CTsSHXmZ.js",
   "allowedFiles": [
-    "src/views/ReportCard/utils/printPdf.js",
-    "src/views/ReportCard/utils/renderReportForPrint.js"
+    "src/views/ReportCard/Components/AdminReportCardReview.js",
+    "src/views/ReportCard/Components/ReportScopeFilter.jsx",
+    "src/views/ReportCard/PastReportCardsTable.js",
+    "src/views/ReportCard/__tests__/reportPdf.test.js",
+    "src/views/ReportCard/__tests__/septemberPlacement.test.js",
+    "src/views/ReportCard/utils.js",
+    "src/views/ReportCard/utils/mergeFormDataWithStudent.js",
+    "src/views/ReportCard/utils/reportPdf.js",
+    "src/views/ReportCard/utils/reportScope.js",
+    "src/views/ReportCard/utils/reportSearch.js",
+    "src/views/ReportCard/utils/septemberPlacement.js"
   ]
 }
