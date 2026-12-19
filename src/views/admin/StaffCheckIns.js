@@ -40,6 +40,7 @@ import {
 import TimekeepingSettings from './TimekeepingSettings'
 import TimesheetExport from './TimesheetExport'
 import TimesheetApprovals from './TimesheetApprovals'
+import StaffAbsence from '../staff/StaffAbsence'
 
 const formatDateTime = (ts) => {
   if (!ts) return { day: '—', time: '—' }
@@ -209,6 +210,11 @@ const StaffCheckIns = () => {
         <CNavItem>
           <CNavLink active={activeTab === 3} onClick={() => setActiveTab(3)} style={{ cursor: 'pointer' }}>
             Approvals
+          </CNavLink>
+        </CNavItem>
+        <CNavItem>
+          <CNavLink active={activeTab === 4} onClick={() => setActiveTab(4)} style={{ cursor: 'pointer' }}>
+            Absence Requests
           </CNavLink>
         </CNavItem>
       </CNav>
@@ -381,6 +387,7 @@ const StaffCheckIns = () => {
 
         <CTabPane visible={activeTab === 2}>{activeTab === 2 && <TimesheetExport />}</CTabPane>
         <CTabPane visible={activeTab === 3}>{activeTab === 3 && <TimesheetApprovals />}</CTabPane>
+        <CTabPane visible={activeTab === 4}>{activeTab === 4 && <StaffAbsence embedded />}</CTabPane>
       </CTabContent>
     </CContainer>
   )

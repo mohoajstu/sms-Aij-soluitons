@@ -16,6 +16,7 @@ import {
   CBadge,
   CButton,
 } from '@coreui/react'
+import { Link } from 'react-router-dom'
 import useAuth from '../../Firebase/useAuth'
 import StaffCheckInCard from '../../components/StaffCheckInCard'
 import {
@@ -73,7 +74,10 @@ const CheckInPage = () => {
 
   return (
     <CContainer fluid>
-      <h2 className="mb-3">Daily Check-In</h2>
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h2 className="mb-0">Daily Check-In</h2>
+        <Link to="/timekeeping/absence" className="btn btn-outline-primary">Report an Absence</Link>
+      </div>
       <CRow>
         <CCol lg={6} md={12}>
           <StaffCheckInCard onAfterCheckIn={load} />

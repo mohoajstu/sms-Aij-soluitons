@@ -9,6 +9,13 @@ admin.initializeApp()
 exports.actAs = functions.region('northamerica-northeast1').https.onRequest((req, res) =>
   require('./actAs').createHandler({ admin })(req, res))
 
+exports.staffAbsence = functions.region('northamerica-northeast1').https.onRequest((req, res) =>
+  require('./staffAbsence').createHandler({
+    admin,
+    staffEmails: (process.env.STAFF_ABSENCE_EMAILS || '').split(',').filter(Boolean),
+    mailEnabled: process.env.STAFF_ABSENCE_MAIL_ENABLED === 'true',
+  })(req, res))
+
 exports.registrationEnrollment = functions.region('northamerica-northeast1').https.onRequest((req, res) =>
   require('./registrationEnrollment').createHandler({ admin,
     reviewerEmails: String(functions.config().timekeeping?.revieweremails || '').split(',').map((e) => e.trim()).filter(Boolean),

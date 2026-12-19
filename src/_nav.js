@@ -115,6 +115,13 @@ const _nav = [
   },
   {
     component: CNavItem,
+    name: 'Report an Absence',
+    to: '/timekeeping/absence',
+    icon: <CIcon icon={cilCalendar} customClassName="nav-icon" />,
+    hideFor: ['parent', 'student', 'guest'],
+  },
+  {
+    component: CNavItem,
     name: 'Staff Check-Ins',
     to: '/admin/staff-checkins',
     icon: <CIcon icon={cilClock} customClassName="nav-icon" />,

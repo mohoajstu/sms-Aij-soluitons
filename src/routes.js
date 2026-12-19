@@ -96,6 +96,8 @@ const ProfilePage = React.lazy(() => import('./views/pages/profile/ProfilePage')
 const OnboardingPage = React.lazy(() => import('./views/pages/onboarding/OnboardingPage'))
 // Admin SMS Settings
 const SmsSettings = React.lazy(() => import('./views/admin/SmsSettings'))
+const StaffAbsence = React.lazy(() => import('./views/staff/StaffAbsence'))
+
 // Admin Staff Check-Ins
 const StaffCheckIns = React.lazy(() => import('./views/admin/StaffCheckIns'))
 // Staff Check-In page
@@ -143,6 +145,8 @@ const routes = [
   { path: '/people', name: 'People Management', element: PeoplePage },
   { path: '/schedule', name: 'Schedule', element: ScheduleMainPage },
   { path: '/admin/sms-settings', name: 'SMS Settings', element: SmsSettings, hideFor: ['parent', 'student', 'teacher', 'faculty'] },
+  { path: '/timekeeping/absence', name: 'Report an Absence', element: StaffAbsence, hideFor: ['parent', 'student', 'guest'] },
+  { path: '/staff/absence', name: 'Report an Absence', element: StaffAbsence, hideFor: ['parent', 'student', 'guest'] },
   { path: '/admin/staff-checkins', name: 'Staff Check-Ins', element: StaffCheckIns, hideFor: ['parent', 'student', 'teacher', 'faculty'] },
   { path: '/checkin', name: 'Check In', element: CheckInPage, hideFor: ['parent', 'student'] },
   { path: '/my-timesheets', name: 'My Timesheets', element: MyTimesheets, hideFor: ['parent', 'student'] },

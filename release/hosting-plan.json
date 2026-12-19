@@ -1,19 +1,14 @@
 {
-  "name": "Historical report card filters and saved-data printing for OSR copies",
+  "name": "Staff absence and supply teacher requests",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
-  "baseAsset": "/assets/index-CTsSHXmZ.js",
+  "baseAsset": "/assets/index--246IYBS.js",
   "allowedFiles": [
-    "src/views/ReportCard/Components/AdminReportCardReview.js",
-    "src/views/ReportCard/Components/ReportScopeFilter.jsx",
-    "src/views/ReportCard/PastReportCardsTable.js",
-    "src/views/ReportCard/__tests__/reportPdf.test.js",
-    "src/views/ReportCard/__tests__/septemberPlacement.test.js",
-    "src/views/ReportCard/utils.js",
-    "src/views/ReportCard/utils/mergeFormDataWithStudent.js",
-    "src/views/ReportCard/utils/reportPdf.js",
-    "src/views/ReportCard/utils/reportScope.js",
-    "src/views/ReportCard/utils/reportSearch.js",
-    "src/views/ReportCard/utils/septemberPlacement.js"
+    "src/_nav.js",
+    "src/routes.js",
+    "src/views/admin/StaffCheckIns.js",
+    "src/views/checkin/CheckInPage.js",
+    "src/views/staff/StaffAbsence.jsx",
+    "src/views/staff/__tests__/StaffAbsence.test.jsx"
   ]
 }

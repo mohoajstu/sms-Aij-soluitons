@@ -224,7 +224,8 @@ service cloud.firestore {
     // verified-email staffTimesheets API. Never expose them via this legacy rule.
     match /{collectionId}/{document=**} {
       allow read, write: if isActAsSessionValid() && (isAuthenticated() &&
-        collectionId != 'actAsSessions' && collectionId != 'staffTimesheetCorrections' && collectionId != 'timekeepingAdminAccess');
+        collectionId != 'actAsSessions' && collectionId != 'staffTimesheetCorrections' && collectionId != 'timekeepingAdminAccess' &&
+        collectionId != 'staffAbsenceRequests' && collectionId != 'staffAbsenceMail');
     }
   }
 }
