@@ -66,6 +66,154 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function absenceEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function absenceReviewers(division) {
+      let reviewers = ['ghazala.choudhary@tarbiyahlearning.ca', 'kiran.elahi@tarbiyahlearning.ca',
+        'nadia.mirza@tarbiyahlearning.ca'];
+      return division == 'ECE' ? reviewers.concat(['wala.omorri@tarbiyahlearning.ca']) : reviewers;
+    }
+
+    function absenceStaff() {
+      return request.auth != null && request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') != '' && !('actAsSession' in request.auth.token) &&
+        get(/databases/$(database)/documents/staffAbsenceRoles/$(absenceEmail())).data.role
+          in ['staff', 'teacher', 'faculty', 'admin'];
+    }
+
+    function canReadAbsence(record) {
+      return absenceStaff() && (record.uid == request.auth.uid || absenceEmail() in record.reviewerEmails);
+    }
+
+    function absenceText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function absenceFields(fields) {
+      return fields.keys().hasOnly(['name', 'gradeRole', 'division', 'reason', 'startDate', 'endDate',
+        'multiDay', 'duration', 'customPeriods', 'supplyRequired', 'method', 'supplyName',
+        'gradeClass', 'supervision', 'entry', 'notes']) &&
+        absenceText(fields.name, 160) && absenceText(fields.gradeRole, 160) &&
+        absenceText(fields.startDate, 10) && absenceText(fields.endDate, 10) && fields.multiDay is bool &&
+        absenceText(fields.customPeriods, 500) && absenceText(fields.supplyName, 160) &&
+        absenceText(fields.gradeClass, 160) && absenceText(fields.supervision, 1000) &&
+        absenceText(fields.entry, 4000) && absenceText(fields.notes, 4000) &&
+        fields.division in ['', 'ECE', 'Gr. 3-6', 'Gr. 7-8'] &&
+        fields.reason in ['', 'Sick', 'Family', 'Medical', 'Personal', 'Bereavement', 'PD', 'Unpaid Leave'] &&
+        fields.duration in ['', 'Full Day', 'AM Only', 'PM Only', 'Custom Periods'] &&
+        fields.supplyRequired in ['', 'Yes', 'No'] &&
+        fields.method in ['', 'Admin to find coverage', 'Pre-Arranged by teacher/staff'];
+    }
+
+    function submittedAbsence(fields) {
+      return fields.name.size() > 0 && fields.gradeRole.size() > 0 && fields.division != '' &&
+        fields.reason != '' && fields.duration != '' && fields.supplyRequired != '' &&
+        fields.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        fields.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (fields.multiDay ? fields.endDate > fields.startDate : fields.endDate == fields.startDate) &&
+        (fields.duration != 'Custom Periods' || fields.customPeriods.size() > 0) &&
+        (fields.supplyRequired != 'Yes' || fields.method != '') &&
+        (fields.method != 'Pre-Arranged by teacher/staff' || fields.supplyName.size() > 0);
+    }
+
+    function absenceFileSize(files, index) {
+      return index < files.size() ? files[index].size : 0;
+    }
+
+    function absenceFileValid(files, index) {
+      return index >= files.size() || (
+        files[index].keys().hasOnly(['name', 'category', 'type', 'size']) &&
+        absenceText(files[index].name, 150) && files[index].name.size() > 0 &&
+        files[index].category in ['supporting', 'classroom'] &&
+        files[index].type in ['application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] &&
+        files[index].size is int && files[index].size > 0
+      );
+    }
+
+    function validAbsenceDraft(record) {
+      let files = record.attachments;
+      return record.keys().hasOnly(['uid', 'email', 'fields', 'attachments', 'attachmentBytes',
+        'attachmentRevision', 'revision', 'updatedAt', 'status', 'reviewerEmails']) &&
+        record.uid == request.auth.uid && record.email == absenceEmail() &&
+        record.updatedAt == request.time && record.revision is int &&
+        record.attachmentRevision is int && record.attachmentRevision >= 0 &&
+        files is list && files.size() <= 5 &&
+        absenceFileValid(files, 0) && absenceFileValid(files, 1) && absenceFileValid(files, 2) &&
+        absenceFileValid(files, 3) && absenceFileValid(files, 4) &&
+        record.attachmentBytes == absenceFileSize(files, 0) + absenceFileSize(files, 1) +
+          absenceFileSize(files, 2) + absenceFileSize(files, 3) + absenceFileSize(files, 4) &&
+        record.attachmentBytes <= 4718592 && absenceFields(record.fields) &&
+        ((record.status == 'draft' && record.reviewerEmails == []) ||
+          (record.status == 'pending' && submittedAbsence(record.fields) &&
+            record.reviewerEmails == absenceReviewers(record.fields.division)));
+    }
+
+    function absencePartComplete(id, part, revision) {
+      return getAfter(/databases/$(database)/documents/staffAbsenceRequests/$(id)/attachments/$(part))
+        .data.revision == revision;
+    }
+
+    function completeAbsenceAttachments(record, id) {
+      let bytes = record.attachmentBytes;
+      let rev = record.attachmentRevision;
+      return record.status == 'draft' || (
+        (bytes <= 0 || absencePartComplete(id, '0', rev)) &&
+        (bytes <= 524288 || absencePartComplete(id, '1', rev)) &&
+        (bytes <= 1048576 || absencePartComplete(id, '2', rev)) &&
+        (bytes <= 1572864 || absencePartComplete(id, '3', rev)) &&
+        (bytes <= 2097152 || absencePartComplete(id, '4', rev)) &&
+        (bytes <= 2621440 || absencePartComplete(id, '5', rev)) &&
+        (bytes <= 3145728 || absencePartComplete(id, '6', rev)) &&
+        (bytes <= 3670016 || absencePartComplete(id, '7', rev)) &&
+        (bytes <= 4194304 || absencePartComplete(id, '8', rev))
+      );
+    }
+
+    match /staffAbsenceRequests/{absenceId} {
+      allow get, list: if canReadAbsence(resource.data);
+      allow create: if absenceStaff() && validAbsenceDraft(request.resource.data) &&
+        request.resource.data.revision == 1 && request.resource.data.attachmentRevision <= 1 &&
+        completeAbsenceAttachments(request.resource.data, absenceId);
+      allow update: if absenceStaff() && (
+        (resource.data.uid == request.auth.uid && resource.data.status == 'draft' &&
+          validAbsenceDraft(request.resource.data) && request.resource.data.revision == resource.data.revision + 1 &&
+          ((request.resource.data.attachmentRevision == resource.data.attachmentRevision &&
+            request.resource.data.attachments == resource.data.attachments) ||
+            request.resource.data.attachmentRevision == request.resource.data.revision) &&
+          completeAbsenceAttachments(request.resource.data, absenceId)) ||
+        (resource.data.status == 'pending' && resource.data.uid != request.auth.uid &&
+          absenceEmail() != resource.data.email && absenceEmail() in resource.data.reviewerEmails &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revision', 'decidedBy', 'decidedAt']) &&
+          request.resource.data.status in ['approved', 'declined'] &&
+          request.resource.data.revision == resource.data.revision + 1 &&
+          request.resource.data.decidedBy == absenceEmail() && request.resource.data.decidedAt == request.time)
+      );
+
+      match /attachments/{part} {
+        function absencePath() {
+          return /databases/$(database)/documents/staffAbsenceRequests/$(absenceId);
+        }
+        function mayChangePart() {
+          let next = getAfter(absencePath()).data;
+          return absenceStaff() && next.uid == request.auth.uid &&
+            next.status in ['draft', 'pending'] && next.attachmentRevision == next.revision &&
+            next.updatedAt == request.time && part in ['0', '1', '2', '3', '4', '5', '6', '7', '8'];
+        }
+        function expectedSize() {
+          let remaining = getAfter(absencePath()).data.attachmentBytes - int(part) * 524288;
+          return remaining > 524288 ? 524288 : remaining;
+        }
+        allow get: if canReadAbsence(get(absencePath()).data);
+        allow create, update: if mayChangePart() && request.resource.data.keys().hasOnly(['bytes', 'revision']) &&
+          request.resource.data.revision == getAfter(absencePath()).data.attachmentRevision &&
+          expectedSize() > 0 && request.resource.data.bytes is bytes && request.resource.data.bytes.size() == expectedSize();
+        allow delete: if mayChangePart() && expectedSize() <= 0;
+      }
+    }
+
     // Registration forms: ANYONE can create and update (for public registration), admins/faculty can read/write/delete
     match /registrations/{docId} {
       allow create: if isActAsSessionValid() && (true); // Allow anyone to submit registration forms
@@ -225,7 +373,8 @@ service cloud.firestore {
     match /{collectionId}/{document=**} {
       allow read, write: if isActAsSessionValid() && (isAuthenticated() &&
         collectionId != 'actAsSessions' && collectionId != 'staffTimesheetCorrections' && collectionId != 'timekeepingAdminAccess' &&
-        collectionId != 'staffAbsenceRequests' && collectionId != 'staffAbsenceMail');
+        collectionId != 'staffAbsenceRequests' && collectionId != 'staffAbsenceMail' &&
+        collectionId != 'staffAbsenceRoles');
     }
   }
 }

@@ -1,18 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  CAlert, CButton, CCard, CCardBody, CCardHeader, CCol, CFormCheck, CFormInput,
+  CAlert, CBadge, CButton, CCard, CCardBody, CCardHeader, CCol, CFormCheck, CFormInput,
   CFormSelect, CFormTextarea, CRow, CSpinner,
 } from '@coreui/react'
-import { auth } from '../../firebase'
 import useAuth from '../../Firebase/useAuth'
 
-const endpoint = `https://northamerica-northeast1-${import.meta.env.VITE_FIREBASE_PROJECT_ID}.cloudfunctions.net/staffAbsence`
-const MAX_BYTES = 4.5 * 1024 * 1024
+import { AbsenceError, MAX_BYTES, request, watchPendingApprovals } from './absenceStore'
+
 const divisionOptions = { ECE: 'ECE (K to 2)', 'Gr. 3-6': 'Gr. 3-6', 'Gr. 7-8': 'Gr. 7-8' }
 const reasons = ['Sick', 'Family', 'Medical', 'Personal', 'Bereavement', 'PD', 'Unpaid Leave']
 const durations = ['Full Day', 'AM Only', 'PM Only', 'Custom Periods']
 const methods = ['Admin to find coverage', 'Pre-Arranged by teacher/staff']
 const statuses = { draft: 'Draft', pending: 'Pending review', approved: 'Approved', declined: 'Declined' }
+
+const dateValue = (value) => value?.toDate?.().toISOString() || value || ''
 
 const actionMessages = {
   list: 'We couldn’t load your absence requests. Try again in a moment.',
@@ -20,54 +21,6 @@ const actionMessages = {
   submit: 'We couldn’t confirm that your request was sent. Your entries are still here. Try submitting again.',
   decide: 'We couldn’t confirm your decision. Refresh requests to check its status before trying again.',
   download: 'We couldn’t download this attachment. Try again in a moment.',
-}
-
-class AbsenceError extends Error {}
-
-async function request(action, payload = {}) {
-  const user = auth.currentUser
-  const signIn = 'Your session has ended. Sign in again to use absence requests.'
-  if (!user) throw new AbsenceError(signIn)
-  let response
-  let result
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, ...payload }),
-      signal: AbortSignal.timeout(45000),
-    })
-    result = await response.json().catch(() => null)
-  } catch {
-    throw new AbsenceError(actionMessages[action])
-  }
-  if (response.ok && result && typeof result === 'object') return result
-  const messages = {
-    401: signIn,
-    403: 'Your account doesn’t have access to absence requests. Ask the school office to check your staff access.',
-    409: action === 'save' || action === 'submit'
-      ? 'This request changed. Copy any unsaved notes, then go back to requests and reopen the latest version.'
-      : 'This request changed. Refresh requests to check its latest status.',
-    413: 'The upload is too large. Choose files totaling 4.5 MB or less.',
-  }
-  const validation = response.status === 400 && typeof result?.message === 'string' && result.message
-  const mailUnavailable = response.status === 503 && result?.message === 'Absence email delivery is being configured.'
-  if (mailUnavailable && action === 'submit') {
-    throw new AbsenceError('Sending requests is temporarily unavailable. Save your work as a draft and try again later.')
-  }
-  if (mailUnavailable && action === 'decide') {
-    throw new AbsenceError('Decisions are temporarily unavailable. Try again later.')
-  }
-  throw new AbsenceError(messages[response.status] || validation || actionMessages[action])
-}
-
-function encodeFile({ file, category }) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve({ name: file.name, category, data: reader.result.split(',')[1] })
-    reader.onerror = () => reject(new AbsenceError(`We couldn’t open ${file.name}. Choose the file again or try another copy.`))
-    reader.readAsDataURL(file)
-  })
 }
 
 function Section({ title, children }) {
@@ -113,7 +66,7 @@ function RequestDetails({ item, download, busy }) {
         ))}
       </dl>
       {item.attachments.map((file, index) => (
-        <CButton key={file.key} type="button" className="me-2 mb-2 text-break" size="sm" color="secondary"
+        <CButton key={index} type="button" className="me-2 mb-2 text-break" size="sm" color="secondary"
           variant="outline" disabled={!!busy} onClick={() => download(item, index)}>{file.category === 'supporting' ? 'Supporting document' : 'Classroom attachment'}: {file.name}</CButton>
       ))}
     </>
@@ -136,6 +89,7 @@ export default function StaffAbsence({ embedded = false }) {
   const [confirm, setConfirm] = useState(null)
   const [loadVersion, setLoadVersion] = useState(0)
   const isAdmin = role === 'admin' || role === 'schooladmin'
+  const reviewer = records?.reviewer === true
   const canSeeReviewTabs = isAdmin || records?.reviewer
   const staff = isAdmin || ['faculty', 'teacher', 'staff'].includes(role)
 
@@ -149,6 +103,11 @@ export default function StaffAbsence({ embedded = false }) {
     })
     return () => { active = false }
   }, [loading, user, staff, loadVersion])
+
+  useEffect(() => {
+    if (!isAdmin || !reviewer || !user || loading) return
+    return watchPendingApprovals((inbox) => setRecords((current) => current && ({ ...current, inbox })))
+  }, [isAdmin, reviewer, user, loading])
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -184,7 +143,7 @@ export default function StaffAbsence({ embedded = false }) {
 
   const persist = (action) => run(action, async () => {
     const record = await request(action, {
-      id: draft.id, revision: draft.revision, fields, keep, files: await Promise.all(files.map(encodeFile)),
+      id: draft.id, revision: draft.revision, fields, keep, files, draft,
     })
     setRecords((current) => ({ ...current, mine: [record, ...current.mine.filter((item) => item.id !== record.id)] }))
     if (action === 'save') {
@@ -192,7 +151,7 @@ export default function StaffAbsence({ embedded = false }) {
       setNotice('Draft saved.')
     } else {
       setDraft(null)
-      setNotice('Request submitted for review. You’ll receive an email when a decision is made.')
+      setNotice('Request submitted. Check My Requests for the decision.')
     }
   })
 
@@ -204,13 +163,12 @@ export default function StaffAbsence({ embedded = false }) {
       inbox: current.inbox.filter(({ id }) => id !== item.id),
       history: [decision, ...(current.history || []).filter(({ id }) => id !== item.id)],
     }))
-    setNotice(`Request ${status}. The decision email has been queued.`)
+    setNotice(`Request ${status}. It is now in Absence Records.`)
   })
 
   const download = (item, index) => run('download', async () => {
     const file = await request('download', { id: item.id, revision: item.revision, index })
-    const bytes = Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0))
-    const url = URL.createObjectURL(new Blob([bytes], { type: file.type }))
+    const url = URL.createObjectURL(new Blob([file.bytes], { type: file.type }))
     const link = document.createElement('a')
     link.href = url
     link.download = file.name
@@ -245,7 +203,7 @@ export default function StaffAbsence({ embedded = false }) {
           const file = draft.attachments[index]
           if ((file.category || 'classroom') !== category) return null
           return (
-            <li key={file.key} className="text-break">{file.name}{' '}
+            <li key={index} className="text-break">{file.name}{' '}
               <CButton type="button" size="sm" color="link" onClick={() => download(draft, index)}>Download</CButton>
               <CButton type="button" size="sm" color="link" aria-label={`Remove ${file.name}`}
                 onClick={() => setKeep((current) => current.filter((value) => value !== index))}>Remove</CButton>
@@ -295,7 +253,15 @@ export default function StaffAbsence({ embedded = false }) {
           {Object.entries({ mine: 'My Requests', awaiting: 'Awaiting Approval', history: 'Absence Records' }).map(([key, label]) => (
             <button key={key} type="button" className={`nav-link ${tab === key ? 'active' : ''}`}
               aria-pressed={tab === key} disabled={!!busy}
-              onClick={() => { setConfirm(null); setTab(key) }}>{label}</button>
+              onClick={() => { setConfirm(null); setTab(key) }}>
+              {label}
+              {key === 'awaiting' && isAdmin && records.inbox.length > 0 && (
+                <CBadge color={tab === key ? 'light' : 'primary'} textColor={tab === key ? 'dark' : undefined}
+                  shape="rounded-pill" className="ms-2" aria-label={`${records.inbox.length} pending`}>
+                  {records.inbox.length}
+                </CBadge>
+              )}
+            </button>
           ))}
         </div>
       )}
@@ -332,11 +298,11 @@ export default function StaffAbsence({ embedded = false }) {
         <Section title="Absence Records">
           {!records.reviewer && <p className="mb-0">Absence records are available to designated reviewers.</p>}
           {records.reviewer && !(records.history || []).length && <p className="mb-0">No approved or declined requests yet.</p>}
-          {[...(records.history || [])].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt)).map((item) => (
+          {[...(records.history || [])].sort((a, b) => dateValue(b.decidedAt).localeCompare(dateValue(a.decidedAt))).map((item) => (
             <details key={item.id} className="border-top py-3">
               <summary>{item.fields.name} · {item.fields.startDate} · {statuses[item.status]}</summary>
               <div className="mt-3">
-                <p className="text-body-secondary">Decision by {item.decidedBy} on {item.decidedAt.slice(0, 10)}</p>
+                <p className="text-body-secondary">Decision by {item.decidedBy} on {dateValue(item.decidedAt).slice(0, 10)}</p>
                 <RequestDetails item={item} download={download} busy={busy} />
               </div>
             </details>
@@ -347,7 +313,7 @@ export default function StaffAbsence({ embedded = false }) {
         <Section title="My absence requests">
           <CButton color="primary" className="mb-3" disabled={!!busy} onClick={() => openDraft()}>New absence request</CButton>
           {!records.mine.length && <p className="mb-0">You have no saved requests.</p>}
-          {[...records.mine].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((item) => (
+          {[...records.mine].sort((a, b) => dateValue(b.updatedAt).localeCompare(dateValue(a.updatedAt))).map((item) => (
             <details key={item.id} className="border-top py-3">
               <summary>{item.fields.startDate || 'Dates to be added'} · {statuses[item.status]}</summary>
               <div className="mt-3">
@@ -405,9 +371,9 @@ export default function StaffAbsence({ embedded = false }) {
                 </CCol>
               </CRow>
             </Section>
-            <p>You’ll receive an email when your request is approved or declined.</p>
+            <p>You can check the decision under My Requests.</p>
             <div className="d-flex flex-wrap gap-2 mb-4">
-              <CButton type="submit" color="primary">{busy === 'submit' ? 'Submitting…' : 'Submit & send request'}</CButton>
+              <CButton type="submit" color="primary">{busy === 'submit' ? 'Submitting…' : 'Submit request'}</CButton>
               <CButton type="button" color="secondary" variant="outline" onClick={() => persist('save')}>{busy === 'save' ? 'Saving draft…' : 'Save draft'}</CButton>
               <CButton type="button" color="link" onClick={() => { setDraft(null); setError(''); setNotice('') }}>Back to requests</CButton>
             </div>

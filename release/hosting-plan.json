@@ -9,6 +9,8 @@
     "src/views/admin/StaffCheckIns.js",
     "src/views/checkin/CheckInPage.js",
     "src/views/staff/StaffAbsence.jsx",
-    "src/views/staff/__tests__/StaffAbsence.test.jsx"
+    "src/views/staff/__tests__/StaffAbsence.test.jsx",
+    "src/views/staff/absenceFields.js",
+    "src/views/staff/absenceStore.js"
   ]
 }
