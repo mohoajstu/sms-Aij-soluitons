@@ -1,11 +1,7 @@
 {
-  "name": "Enable cross-division absence decisions for admins",
+  "name": "Production baseline after admin absence review",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
-  "baseAsset": "/assets/index-CChuNc-d.js",
-  "allowedFiles": [
-    "src/views/staff/StaffAbsence.jsx",
-    "src/views/staff/absenceStore.js",
-    "src/views/staff/__tests__/StaffAbsence.test.jsx"
-  ]
+  "baseAsset": "/assets/index-BwpNd6P6.js",
+  "allowedFiles": []
 }
