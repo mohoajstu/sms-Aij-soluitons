@@ -1,7 +1,10 @@
 {
-  "name": "Production baseline after the in-app staff absence release",
+  "name": "Remove the duplicate absence page from Staff Check-Ins",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
   "baseAsset": "/assets/index-DgRThdMU.js",
-  "allowedFiles": []
+  "allowedFiles": [
+    "src/views/admin/StaffCheckIns.js",
+    "src/views/staff/StaffAbsence.jsx"
+  ]
 }

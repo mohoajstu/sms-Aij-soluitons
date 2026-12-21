@@ -73,8 +73,7 @@ function RequestDetails({ item, download, busy }) {
   )
 }
 
-export default function StaffAbsence({ embedded = false }) {
-  const Heading = embedded ? 'h3' : 'h1'
+export default function StaffAbsence() {
   const { user, role, loading } = useAuth()
   const [records, setRecords] = useState(null)
   const [tab, setTab] = useState('mine')
@@ -236,7 +235,7 @@ export default function StaffAbsence({ embedded = false }) {
 
   return (
     <>
-      <Heading className="h3 mb-3">Report an Absence &amp; Request a Supply Teacher</Heading>
+      <h1 className="h3 mb-3">Report an Absence &amp; Request a Supply Teacher</h1>
       {error && (
         <div ref={errorRef} tabIndex={-1}>
           <CAlert color="warning" role="alert">
