@@ -56,10 +56,12 @@ function reviewQuery(requests, email, isAdmin) {
 }
 
 function reviewLists(snapshot, user, email) {
-  const others = snapshot.docs.map(entry).filter(item => item.uid !== user.uid && item.email !== email)
+  const requests = snapshot.docs.map(entry).map(item => ({
+    ...item, isOwn: item.uid === user.uid || item.email === email,
+  }))
   return {
-    inbox: others.filter(item => item.status === 'pending'),
-    history: others.filter(item => ['approved', 'declined'].includes(item.status)),
+    inbox: requests.filter(item => item.status === 'pending'),
+    history: requests.filter(item => ['approved', 'declined'].includes(item.status)),
   }
 }
 

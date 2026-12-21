@@ -58,14 +58,21 @@ it('keeps the draft open when a save cannot be confirmed', async () => {
 
 it('explains why an admin cannot decide their own pending request', async () => {
   useAuth.mockReturnValue({ user: { displayName: 'Test Admin' }, role: 'admin', loading: false })
-  request.mockResolvedValue({ ...successfulList(), reviewer: true, mine: [
-    { id: 'own', status: 'pending', fields: { name: 'Test Admin' }, attachments: [] },
-  ] })
+  const own = { id: 'own', status: 'pending', fields: { name: 'Test Admin' }, attachments: [] }
+  request.mockResolvedValue({ reviewer: true, mine: [own], inbox: [{ ...own, isOwn: true }], history: [] })
   await render()
   await click('Awaiting Approval')
-  expect(container.textContent).toContain('Another reviewer must decide')
-  expect(container.querySelector('[aria-label="1 pending"]')).toBeNull()
-  expect(container.querySelector('details')).toBeNull()
+  expect(container.querySelector('[aria-label="1 pending"]').textContent).toBe('1')
+  const summary = container.querySelector('summary')
+  expect(summary.textContent).toContain('Your request')
+  await act(async () => summary.click())
+  expect(container.textContent).toContain('Another reviewer must approve or decline')
+  for (const label of ['Approve', 'Decline']) {
+    const button = [...container.querySelectorAll('button')].find(b => b.textContent === label)
+    expect(button.disabled).toBe(true)
+    await act(async () => button.click())
+    expect(container.textContent).not.toContain('Confirm decision')
+  }
 })
 
 it('keeps Awaiting Approval out of the regular staff view', async () => {

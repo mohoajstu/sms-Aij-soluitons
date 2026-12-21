@@ -1,7 +1,11 @@
 {
-  "name": "Production baseline after admin absence review",
+  "name": "Show own pending absences without allowing self-review",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
   "baseAsset": "/assets/index-BwpNd6P6.js",
-  "allowedFiles": []
+  "allowedFiles": [
+    "src/views/staff/StaffAbsence.jsx",
+    "src/views/staff/absenceStore.js",
+    "src/views/staff/__tests__/StaffAbsence.test.jsx"
+  ]
 }

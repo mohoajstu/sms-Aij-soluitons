@@ -106,7 +106,11 @@ export default function StaffAbsence() {
   useEffect(() => {
     if (!reviewer || !user || loading) return
     return watchPendingApprovals(isAdmin,
-      (lists) => setRecords((current) => current && ({ ...current, ...lists })),
+      (lists) => setRecords((current) => {
+        if (!current) return current
+        const decisions = new Map(lists.history.filter(item => item.isOwn).map(item => [item.id, item]))
+        return { ...current, ...lists, mine: current.mine.map(item => decisions.get(item.id) || item) }
+      }),
       () => setError('We couldn’t update the approval queue. Refresh requests to try again.'))
   }, [isAdmin, reviewer, user, loading, loadVersion])
 
@@ -270,18 +274,20 @@ export default function StaffAbsence() {
         <Section title="Awaiting Approval">
           {!records.reviewer && <p className="mb-0">Your admin access couldn’t be verified. Ask the school office to check your role.</p>}
           {records.reviewer && !records.inbox.length && <p className="mb-0">No requests awaiting approval.</p>}
-          {records.mine.some(item => item.status === 'pending') && (
-            <p className="mt-2 mb-0">Your own pending requests are in My Requests. Another reviewer must decide them.</p>
-          )}
           {records.inbox.map((item) => (
             <details key={item.id} className="border-top py-3">
               <summary>
                 <span className="fw-semibold">{item.fields.name}</span> · {item.fields.startDate} · {divisionOptions[item.fields.division]}
-                <span className="ms-3 text-primary text-decoration-underline">Review request</span>
+                {item.isOwn ? (
+                  <CBadge color="secondary" className="ms-3">Your request</CBadge>
+                ) : (
+                  <span className="ms-3 text-primary text-decoration-underline">Review request</span>
+                )}
               </summary>
               <div className="mt-3">
                 <RequestDetails item={item} download={download} busy={busy} />
-                {confirm?.id === item.id ? (
+                {item.isOwn && <p>Another reviewer must approve or decline your request.</p>}
+                {!item.isOwn && confirm?.id === item.id ? (
                   <div>
                     <p>Confirm you want to {confirm.status === 'approved' ? 'approve' : 'decline'} this request.</p>
                     <CButton color="primary" disabled={!!busy} onClick={() => decide(item, confirm.status)}>{busy === 'decide' ? 'Saving decision…' : 'Confirm decision'}</CButton>
@@ -290,9 +296,9 @@ export default function StaffAbsence() {
                   </div>
                 ) : (
                   <div>
-                    <CButton color="primary" disabled={!!busy}
+                    <CButton color="primary" disabled={item.isOwn || !!busy}
                       onClick={() => setConfirm({ id: item.id, status: 'approved' })}>Approve</CButton>
-                    <CButton color="danger" variant="outline" className="ms-2" disabled={!!busy}
+                    <CButton color="danger" variant="outline" className="ms-2" disabled={item.isOwn || !!busy}
                       onClick={() => setConfirm({ id: item.id, status: 'declined' })}>Decline</CButton>
                   </div>
                 )}
