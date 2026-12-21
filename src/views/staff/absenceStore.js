@@ -48,19 +48,32 @@ async function prepareFile({ file, category }) {
   return { name, category, type, bytes, size: bytes.length }
 }
 
-export function watchPendingApprovals(onChange) {
+function reviewQuery(requests, email, isAdmin) {
+  // Firestore verifies the protected admin role independently of the UI.
+  return query(requests, isAdmin
+    ? where('status', 'in', ['pending', 'approved', 'declined'])
+    : where('reviewerEmails', 'array-contains', email))
+}
+
+function reviewLists(snapshot, user, email) {
+  const others = snapshot.docs.map(entry).filter(item => item.uid !== user.uid && item.email !== email)
+  return {
+    inbox: others.filter(item => item.status === 'pending'),
+    history: others.filter(item => ['approved', 'declined'].includes(item.status)),
+  }
+}
+
+export function watchPendingApprovals(isAdmin, onChange, onError) {
   const user = auth.currentUser
   const email = user?.email?.toLowerCase()
-  if (!user || !REVIEWERS.includes(email)) return () => {}
-  const requests = collection(firestore, REQUESTS)
-  return onSnapshot(query(requests, where('reviewerEmails', 'array-contains', email)),
+  if (!user || (!isAdmin && !REVIEWERS.includes(email))) return () => {}
+  return onSnapshot(reviewQuery(collection(firestore, REQUESTS), email, isAdmin),
     { includeMetadataChanges: true },
     (snapshot) => {
-      if (snapshot.metadata.fromCache) return
-      onChange(snapshot.docs.map(entry).filter((item) =>
-        item.status === 'pending' && item.uid !== user.uid && item.email !== email))
-    },
-    () => { /* Initial loading and manual retry report access or connectivity errors. */ })
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+        onChange(reviewLists(snapshot, user, email))
+      }
+    }, onError)
 }
 
 export async function request(action, payload = {}) {
@@ -68,23 +81,21 @@ export async function request(action, payload = {}) {
   if (!user) throw new AbsenceError('Your session has ended. Sign in again to use absence requests.')
   const email = user.email?.toLowerCase() || ''
   const requests = collection(firestore, REQUESTS)
-  const reviewer = REVIEWERS.includes(email)
+  const reviewer = payload.isAdmin === true || REVIEWERS.includes(email)
   if (action === 'list') {
     const token = await user.getIdTokenResult()
     const accessMessage = 'Your account doesn’t have access to absence requests. Ask the school office to check your staff access.'
     if (!user.emailVerified || token.claims.actAsSession) throw new AbsenceError(accessMessage)
     const [own, assigned] = await Promise.all([
       getDocsFromServer(query(requests, where('uid', '==', user.uid))),
-      reviewer ? getDocsFromServer(query(requests, where('reviewerEmails', 'array-contains', email))) : null,
+      reviewer ? getDocsFromServer(reviewQuery(requests, email, payload.isAdmin)) : null,
     ]).catch((error) => {
       if (error.code === 'permission-denied') throw new AbsenceError(accessMessage)
       throw error
     })
-    const assignedRequests = (assigned?.docs || []).map(entry).filter((item) => item.uid !== user.uid && item.email !== email)
     return {
       mine: own.docs.map(entry), reviewer,
-      inbox: assignedRequests.filter((item) => item.status === 'pending'),
-      history: assignedRequests.filter((item) => ['approved', 'declined'].includes(item.status)),
+      ...(assigned ? reviewLists(assigned, user, email) : { inbox: [], history: [] }),
     }
   }
 

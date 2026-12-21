@@ -1,7 +1,11 @@
 {
-  "name": "Production baseline after removing the duplicate absence tab",
+  "name": "Enable cross-division absence decisions for admins",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
   "baseAsset": "/assets/index-CChuNc-d.js",
-  "allowedFiles": []
+  "allowedFiles": [
+    "src/views/staff/StaffAbsence.jsx",
+    "src/views/staff/absenceStore.js",
+    "src/views/staff/__tests__/StaffAbsence.test.jsx"
+  ]
 }

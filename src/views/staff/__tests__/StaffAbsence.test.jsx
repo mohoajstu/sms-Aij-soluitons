@@ -56,16 +56,16 @@ it('keeps the draft open when a save cannot be confirmed', async () => {
   expect(container.textContent).not.toContain('Failed to fetch')
 })
 
-it('shows Awaiting Approval to admins and explains when review access is needed', async () => {
+it('explains why an admin cannot decide their own pending request', async () => {
   useAuth.mockReturnValue({ user: { displayName: 'Test Admin' }, role: 'admin', loading: false })
-  request.mockResolvedValue(successfulList())
+  request.mockResolvedValue({ ...successfulList(), reviewer: true, mine: [
+    { id: 'own', status: 'pending', fields: { name: 'Test Admin' }, attachments: [] },
+  ] })
   await render()
-  expect(container.textContent).toContain('Awaiting Approval')
-  expect(container.textContent).toContain('My absence requests')
   await click('Awaiting Approval')
-  expect(container.textContent).toContain('designated absence reviewers')
-  await click('Absence Records')
-  expect(container.textContent).toContain('Absence records are available to designated reviewers')
+  expect(container.textContent).toContain('Another reviewer must decide')
+  expect(container.querySelector('[aria-label="1 pending"]')).toBeNull()
+  expect(container.querySelector('details')).toBeNull()
 })
 
 it('keeps Awaiting Approval out of the regular staff view', async () => {
@@ -75,7 +75,8 @@ it('keeps Awaiting Approval out of the regular staff view', async () => {
   expect(container.textContent).not.toContain('Awaiting Approval')
 })
 
-it('moves a decided request from Awaiting Approval into Absence Records', async () => {
+it.each(['Approve', 'Decline'])('lets an admin review and %s a request', async (action) => {
+  const status = action.toLowerCase() + 'd'
   useAuth.mockReturnValue({ user: { displayName: 'Test Reviewer' }, role: 'admin', loading: false })
   const pending = {
     id: 'test-request', revision: 1, status: 'pending',
@@ -85,18 +86,22 @@ it('moves a decided request from Awaiting Approval into Absence Records', async 
   request.mockResolvedValueOnce({
     mine: [], inbox: [pending], history: [], reviewer: true,
   }).mockResolvedValueOnce({
-    ...pending, status: 'approved', decidedBy: 'reviewer@example.com', decidedAt: '2026-12-18T18:00:00Z',
+    ...pending, status, decidedBy: 'reviewer@example.com', decidedAt: '2026-12-18T18:00:00Z',
   })
   await render()
   const pendingBadge = () => container.querySelector('[aria-label="1 pending"]')
   expect(pendingBadge()?.textContent).toBe('1')
   await click('Awaiting Approval')
-  await click('Approve')
+  const summary = container.querySelector('summary')
+  expect(summary.textContent).toContain('Review request')
+  await act(async () => summary.click())
+  expect(container.querySelector('details').open).toBe(true)
+  await click(action)
   await click('Confirm decision')
   expect(pendingBadge()).toBeNull()
   expect(container.textContent).toContain('No requests awaiting approval')
   await click('Absence Records')
-  expect(container.querySelector('summary').textContent).toContain('Test Teacher · 2026-12-18 · Approved')
+  expect(container.querySelector('summary').textContent).toContain('Test Teacher · 2026-12-18 · ' + action + 'd')
 })
 
 it('hides the pending count for a designated reviewer whose SMS role is faculty', async () => {

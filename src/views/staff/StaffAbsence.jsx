@@ -95,18 +95,20 @@ export default function StaffAbsence() {
   useEffect(() => {
     if (loading || !user || !staff) return
     let active = true
-    request('list').then((result) => {
+    request('list', { isAdmin }).then((result) => {
       if (active) setRecords(result)
     }).catch((failure) => {
       if (active) setError(failure instanceof AbsenceError ? failure.message : actionMessages.list)
     })
     return () => { active = false }
-  }, [loading, user, staff, loadVersion])
+  }, [loading, user, staff, isAdmin, loadVersion])
 
   useEffect(() => {
-    if (!isAdmin || !reviewer || !user || loading) return
-    return watchPendingApprovals((inbox) => setRecords((current) => current && ({ ...current, inbox })))
-  }, [isAdmin, reviewer, user, loading])
+    if (!reviewer || !user || loading) return
+    return watchPendingApprovals(isAdmin,
+      (lists) => setRecords((current) => current && ({ ...current, ...lists })),
+      () => setError('We couldn’t update the approval queue. Refresh requests to try again.'))
+  }, [isAdmin, reviewer, user, loading, loadVersion])
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -194,7 +196,7 @@ export default function StaffAbsence() {
     <>
       <CFormInput type="file" id={`attachment-${category}`} label={label}
         text={category === 'supporting'
-          ? 'PDF or DOCX. Shared with designated reviewers in SMS. All uploads combined: up to five files, 4.5 MB total.'
+          ? 'PDF or DOCX. Shared with admins and assigned reviewers in SMS. All uploads combined: up to five files, 4.5 MB total.'
           : 'PDF or DOCX.'}
         accept=".pdf,.docx" multiple onChange={(event) => addFiles(event, category)} />
       <ul className="list-unstyled mt-2 mb-0">
@@ -266,11 +268,17 @@ export default function StaffAbsence() {
       )}
       {records && canSeeReviewTabs && !draft && tab === 'awaiting' && (
         <Section title="Awaiting Approval">
-          {!records.reviewer && <p className="mb-0">Pending requests appear here for designated absence reviewers.</p>}
+          {!records.reviewer && <p className="mb-0">Your admin access couldn’t be verified. Ask the school office to check your role.</p>}
           {records.reviewer && !records.inbox.length && <p className="mb-0">No requests awaiting approval.</p>}
+          {records.mine.some(item => item.status === 'pending') && (
+            <p className="mt-2 mb-0">Your own pending requests are in My Requests. Another reviewer must decide them.</p>
+          )}
           {records.inbox.map((item) => (
             <details key={item.id} className="border-top py-3">
-              <summary>{item.fields.name} · {item.fields.startDate} · {divisionOptions[item.fields.division]}</summary>
+              <summary>
+                <span className="fw-semibold">{item.fields.name}</span> · {item.fields.startDate} · {divisionOptions[item.fields.division]}
+                <span className="ms-3 text-primary text-decoration-underline">Review request</span>
+              </summary>
               <div className="mt-3">
                 <RequestDetails item={item} download={download} busy={busy} />
                 {confirm?.id === item.id ? (
@@ -295,7 +303,7 @@ export default function StaffAbsence() {
       )}
       {records && canSeeReviewTabs && !draft && tab === 'history' && (
         <Section title="Absence Records">
-          {!records.reviewer && <p className="mb-0">Absence records are available to designated reviewers.</p>}
+          {!records.reviewer && <p className="mb-0">Your admin access couldn’t be verified. Ask the school office to check your role.</p>}
           {records.reviewer && !(records.history || []).length && <p className="mb-0">No approved or declined requests yet.</p>}
           {[...(records.history || [])].sort((a, b) => dateValue(b.decidedAt).localeCompare(dateValue(a.decidedAt))).map((item) => (
             <details key={item.id} className="border-top py-3">
@@ -317,6 +325,7 @@ export default function StaffAbsence() {
               <summary>{item.fields.startDate || 'Dates to be added'} · {statuses[item.status]}</summary>
               <div className="mt-3">
                 <RequestDetails item={item} download={download} busy={busy} />
+                {item.status === 'pending' && isAdmin && <p>Another admin must review your request. You can’t approve or decline it yourself.</p>}
                 {item.status === 'draft' && <CButton color="secondary" disabled={!!busy} onClick={() => openDraft(item)}>Edit draft</CButton>}
               </div>
             </details>

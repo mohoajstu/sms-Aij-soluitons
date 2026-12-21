@@ -24,11 +24,14 @@ async function main() {
   const owner = client('owner', 'teacher@example.com')
   const outsider = client('outsider', 'other@example.com')
   const visitor = client('visitor', 'visitor@example.com')
+  const adminEmail = 'admin@example.com'
+  const admin = client('admin', adminEmail)
   const principalEmail = 'ghazala.choudhary@tarbiyahlearning.ca'
   const principal = client('principal', principalEmail)
   const wala = client('wala', 'wala.omorri@tarbiyahlearning.ca')
   const reviewers = [principalEmail, 'kiran.elahi@tarbiyahlearning.ca', 'nadia.mirza@tarbiyahlearning.ca']
   const roles = [
+    [adminEmail, 'admin'],
     ['teacher@example.com', 'teacher'], ['other@example.com', 'staff'],
     [principalEmail, 'admin'], ['wala.omorri@tarbiyahlearning.ca', 'faculty'],
   ]
@@ -74,6 +77,10 @@ async function main() {
   assert.equal((await getDocsFromServer(assigned(principal, principalEmail))).size, 0)
   await assert.rejects(getDocFromServer(doc(principal, ...path)), { code: 'permission-denied' })
   await assert.rejects(getDocFromServer(doc(visitor, ...path)), { code: 'permission-denied' })
+  const queue = (db) => query(collection(db, path[0]), where('status', 'in', ['pending', 'approved', 'declined']))
+  assert.equal((await getDocsFromServer(queue(admin))).size, 0)
+  await assert.rejects(getDocsFromServer(queue(outsider)), { code: 'permission-denied' })
+  await assert.rejects(getDocFromServer(doc(admin, ...path, 'attachments', '0')), { code: 'permission-denied' })
   const submit = writeBatch(owner)
   submit.set(doc(owner, ...path), {
     ...record, revision: 3, attachmentRevision: 2, status: 'pending', reviewerEmails: reviewers,
@@ -97,7 +104,10 @@ async function main() {
   }
   await assert.rejects(decide(owner, 'teacher@example.com', 4), { code: 'permission-denied' })
   await assert.rejects(decide(wala, 'wala.omorri@tarbiyahlearning.ca', 4), { code: 'permission-denied' })
-  await decide(principal, principalEmail, 4)
+  assert.equal((await getDocsFromServer(queue(admin))).docs[0].data().status, 'pending')
+  assert.equal((await getDocFromServer(doc(admin, ...path, 'attachments', '0'))).data().revision, 2)
+  await decide(admin, adminEmail, 4)
+  await assert.rejects(decide(principal, principalEmail, 5), { code: 'permission-denied' })
   assert.equal((await getDocsFromServer(ownQuery)).docs[0].data().status, 'approved')
   assert.equal((await getDocsFromServer(assigned(principal, principalEmail))).docs[0].data().status, 'approved')
   const directId = 'direct-ece'
@@ -113,6 +123,18 @@ async function main() {
   }
   await direct.commit()
   assert.equal((await getDocsFromServer(assigned(wala, 'wala.omorri@tarbiyahlearning.ca'))).docs[0].id, directId)
+  const decline = writeBatch(admin)
+  decline.update(doc(admin, path[0], directId), { status: 'declined', decidedBy: adminEmail, decidedAt: serverTimestamp(), revision: 2 })
+  await decline.commit()
+  assert.deepEqual((await getDocsFromServer(queue(admin))).docs.map(d => d.data().status).sort(), ['approved', 'declined'])
+  const selfRef = doc(admin, path[0], 'admin-own')
+  const self = writeBatch(admin)
+  self.set(selfRef, { ...record, uid: 'admin', email: adminEmail, attachments: [], attachmentBytes: 0,
+    attachmentRevision: 0, status: 'pending', reviewerEmails: reviewers })
+  await self.commit()
+  const selfDecision = writeBatch(admin)
+  selfDecision.update(selfRef, { status: 'approved', decidedBy: adminEmail, decidedAt: serverTimestamp(), revision: 2 })
+  await assert.rejects(selfDecision.commit(), { code: 'permission-denied' })
   const roleChange = writeBatch(visitor)
   roleChange.set(doc(visitor, 'staffAbsenceRoles', 'visitor@example.com'), { role: 'admin' })
   await assert.rejects(roleChange.commit(), { code: 'permission-denied' })

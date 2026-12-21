@@ -83,8 +83,14 @@ service cloud.firestore {
           in ['staff', 'teacher', 'faculty', 'admin'];
     }
 
+    function absenceAdmin() {
+      return get(/databases/$(database)/documents/staffAbsenceRoles/$(absenceEmail())).data.role == 'admin';
+    }
+
     function canReadAbsence(record) {
-      return absenceStaff() && (record.uid == request.auth.uid || absenceEmail() in record.reviewerEmails);
+      return absenceStaff() && (record.uid == request.auth.uid ||
+        (absenceAdmin() && record.status in ['pending', 'approved', 'declined']) ||
+        absenceEmail() in record.reviewerEmails);
     }
 
     function absenceText(value, max) {
@@ -185,7 +191,7 @@ service cloud.firestore {
             request.resource.data.attachmentRevision == request.resource.data.revision) &&
           completeAbsenceAttachments(request.resource.data, absenceId)) ||
         (resource.data.status == 'pending' && resource.data.uid != request.auth.uid &&
-          absenceEmail() != resource.data.email && absenceEmail() in resource.data.reviewerEmails &&
+          absenceEmail() != resource.data.email && (absenceAdmin() || absenceEmail() in resource.data.reviewerEmails) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revision', 'decidedBy', 'decidedAt']) &&
           request.resource.data.status in ['approved', 'declined'] &&
           request.resource.data.revision == resource.data.revision + 1 &&
