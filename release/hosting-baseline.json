@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "liveAsset": "/assets/index-BwpNd6P6.js",
+  "liveAsset": "/assets/index-KFVAylMK.js",
   "files": {
     "src/Actions/actions.js": "c640041339c638a25720f9b42c7300b9cf54fcd98531896aa3fcbc01e41fc867",
     "src/App.js": "892d34329446153bcab20e98cafe207ab9e7a8a21656ab44aa7ff28d363e7c7f",
@@ -441,10 +441,10 @@
     "src/views/registration/registrationPage.js": "e41a982ad6a08333d83f399decdc81794fffbfa7e75f88672c1189f1f8e3997c",
     "src/views/registration/thankYouPage.css": "1a86e2303ae691f8c9208c659ec92328d163681e2a3c3a5510d74a098b3079e9",
     "src/views/registration/thankYouPage.js": "62b4d8117b321e2e6144dbb74233bc373501d5a62cfbdf0f7eb7503876be9f75",
-    "src/views/staff/StaffAbsence.jsx": "3e02689bd2c4e74594ba6e1ef47b04e70c5843a09820a3b193a1b852e05dd4d6",
-    "src/views/staff/__tests__/StaffAbsence.test.jsx": "b037339dfd7dd7e3867553832dc758249691da118834b4272ce903e62bc39534",
+    "src/views/staff/StaffAbsence.jsx": "7ff152c2b24d211c17e3c8e182451476ff354b9ae6071eb441a597228e25713d",
+    "src/views/staff/__tests__/StaffAbsence.test.jsx": "d30cca6eab98d985ed02cd05b7fe99af3273b3b52e5e3f2e317e323d67c1e738",
     "src/views/staff/absenceFields.js": "98f879b8b3fe05c39d6e30b6ef9401da94c35e9436c9c12659752fe7e498eeac",
-    "src/views/staff/absenceStore.js": "bb2f48d1b518841084ddecb2043030cb1f0f83b5318fd04821cc29d80e14250a",
+    "src/views/staff/absenceStore.js": "ea028aa6a846e5b56bef5eb4208ca2579dbb2fa3b15dbb4031779de2065bc9bb",
     "src/views/theme/colors/Colors.js": "0d6d7cada86389a68b667c2d10a7908a940dfaba5948bbe74e4d3c54e0a2e0da",
     "src/views/theme/typography/Typography.js": "935ae131290fa9f94d285080919a9ed0e6c64b67f32df9fddf4dce52b4b970b2",
     "src/views/widgets/Widgets.js": "c2feaa9f011a2a16fe1fad142226891185f9bca1e0caef78ec9115419055dbb5",
