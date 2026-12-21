@@ -1,16 +1,7 @@
 {
-  "name": "Staff absence and supply teacher requests",
+  "name": "Production baseline after the in-app staff absence release",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
-  "baseAsset": "/assets/index--246IYBS.js",
-  "allowedFiles": [
-    "src/_nav.js",
-    "src/routes.js",
-    "src/views/admin/StaffCheckIns.js",
-    "src/views/checkin/CheckInPage.js",
-    "src/views/staff/StaffAbsence.jsx",
-    "src/views/staff/__tests__/StaffAbsence.test.jsx",
-    "src/views/staff/absenceFields.js",
-    "src/views/staff/absenceStore.js"
-  ]
+  "baseAsset": "/assets/index-DgRThdMU.js",
+  "allowedFiles": []
 }
