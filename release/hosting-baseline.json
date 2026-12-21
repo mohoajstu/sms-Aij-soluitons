@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "liveAsset": "/assets/index-DgRThdMU.js",
+  "liveAsset": "/assets/index-CChuNc-d.js",
   "files": {
     "src/Actions/actions.js": "c640041339c638a25720f9b42c7300b9cf54fcd98531896aa3fcbc01e41fc867",
     "src/App.js": "892d34329446153bcab20e98cafe207ab9e7a8a21656ab44aa7ff28d363e7c7f",
@@ -337,7 +337,7 @@
     "src/views/admin/ReportCardSmsSettings.js": "b2594df30d685d70fba6db2252ad3315a52671264880e7a50ba7ab184bed7fa3",
     "src/views/admin/SchoolYearSettings.js": "038a179c0cf8ce06cd6bd18c94e7b26dced9ea2a67f03af72da31eb25eda570e",
     "src/views/admin/SmsSettings.js": "fd3215d7454a04e607ae07f55c5dad061ae7cad822fb37bd3fa26d7b59201b2a",
-    "src/views/admin/StaffCheckIns.js": "4a4dc7b8166381f777255edd9647f66b2a9bec43bd3cf9df0e81270160763f03",
+    "src/views/admin/StaffCheckIns.js": "4acacf17370e613108c82a26cdc8d36c9d32357218e6ab55521c1fa877860c30",
     "src/views/admin/TimekeepingSettings.js": "7e2d6a9a1a1898c57533a719226190c859725b0cfeaa8f910aebfd541518a3fd",
     "src/views/admin/TimesheetApprovals.js": "7a6ed0f6fc1bba371f5c5e5e617fc1f7cc11c43b9f4e48ae9833edd694c187a4",
     "src/views/admin/TimesheetExport.js": "1eea455e6cc6f3f5c46cb01dbd67a26bd13880e74a7ceaac0053e872cb0b78e4",
@@ -441,7 +441,7 @@
     "src/views/registration/registrationPage.js": "e41a982ad6a08333d83f399decdc81794fffbfa7e75f88672c1189f1f8e3997c",
     "src/views/registration/thankYouPage.css": "1a86e2303ae691f8c9208c659ec92328d163681e2a3c3a5510d74a098b3079e9",
     "src/views/registration/thankYouPage.js": "62b4d8117b321e2e6144dbb74233bc373501d5a62cfbdf0f7eb7503876be9f75",
-    "src/views/staff/StaffAbsence.jsx": "e569578423cb0806a791f36e6c73f247c052a9277480110e4f903f54baf8effb",
+    "src/views/staff/StaffAbsence.jsx": "8d574db3d83f9dbe44a2963652ea31a9cd8cdd45edae77167a82a8410f4dcf17",
     "src/views/staff/__tests__/StaffAbsence.test.jsx": "189b4a3a4256cfd633e6932867b7e5ab385ea5eefd5b6fc366911c696df09dc6",
     "src/views/staff/absenceFields.js": "98f879b8b3fe05c39d6e30b6ef9401da94c35e9436c9c12659752fe7e498eeac",
     "src/views/staff/absenceStore.js": "aefa3988746189a38d6632cc4513390075043d2367c6f4fc50b3bdec6d5e1d67",
