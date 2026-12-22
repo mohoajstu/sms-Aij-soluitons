@@ -1,7 +1,13 @@
 {
-  "name": "Production baseline after own pending request visibility",
+  "name": "Notify reviewers by EmailJS after absence submission",
   "project": "tarbiyah-sms",
   "target": "hosting:tlasms",
   "baseAsset": "/assets/index-KFVAylMK.js",
-  "allowedFiles": []
+  "allowedFiles": [
+    "src/config/emailjs.js",
+    "src/views/registration/SendAcceptanceEmailModal.js",
+    "src/views/staff/StaffAbsence.jsx",
+    "src/views/staff/absenceEmail.js",
+    "src/views/staff/__tests__/StaffAbsence.test.jsx"
+  ]
 }

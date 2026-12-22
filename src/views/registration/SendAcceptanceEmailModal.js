@@ -19,11 +19,9 @@ import {
 import { collection, query, where, getDocs } from 'firebase/firestore'
 import { firestore } from 'src/firebase'
 import emailjs from 'emailjs-com'
+import { EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY } from '../../config/emailjs'
 
-// EmailJS configuration - Updated with correct credentials
-const EMAILJS_SERVICE_ID = 'service_t6357f8'
 const EMAILJS_TEMPLATE_ID = 'template_0gyltry'
-const EMAILJS_PUBLIC_KEY = 'P7ScvinMmyJBD5d6T'
 
 // Initialize EmailJS with the public key
 emailjs.init(EMAILJS_PUBLIC_KEY)

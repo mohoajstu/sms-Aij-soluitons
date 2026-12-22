@@ -5,6 +5,7 @@ import {
 } from '@coreui/react'
 import useAuth from '../../Firebase/useAuth'
 
+import { notifyAbsence } from './absenceEmail'
 import { AbsenceError, MAX_BYTES, request, watchPendingApprovals } from './absenceStore'
 
 const divisionOptions = { ECE: 'ECE (K to 2)', 'Gr. 3-6': 'Gr. 3-6', 'Gr. 7-8': 'Gr. 7-8' }
@@ -75,6 +76,8 @@ function RequestDetails({ item, download, busy }) {
 
 export default function StaffAbsence() {
   const { user, role, loading } = useAuth()
+  const [reviewId] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('review'))
+  const linkedRequest = useRef(null)
   const [records, setRecords] = useState(null)
   const [tab, setTab] = useState('mine')
   const [draft, setDraft] = useState(null)
@@ -96,12 +99,22 @@ export default function StaffAbsence() {
     if (loading || !user || !staff) return
     let active = true
     request('list', { isAdmin }).then((result) => {
-      if (active) setRecords(result)
+      if (!active) return
+      setRecords(result)
+      if (reviewId && result.reviewer && !loadVersion) {
+        if (result.inbox.some(item => item.id === reviewId)) setTab('awaiting')
+        else if (result.history.some(item => item.id === reviewId)) setTab('history')
+        else setError('This request is unavailable. Check your account or refresh the list.')
+      }
     }).catch((failure) => {
       if (active) setError(failure instanceof AbsenceError ? failure.message : actionMessages.list)
     })
     return () => { active = false }
-  }, [loading, user, staff, isAdmin, loadVersion])
+  }, [loading, user, staff, isAdmin, loadVersion, reviewId])
+
+  useEffect(() => {
+    linkedRequest.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [tab])
 
   useEffect(() => {
     if (!reviewer || !user || loading) return
@@ -157,6 +170,12 @@ export default function StaffAbsence() {
     } else {
       setDraft(null)
       setNotice('Request submitted. Check My Requests for the decision.')
+      try {
+        await notifyAbsence(record)
+      } catch {
+        setNotice('')
+        setError('Your request was submitted and is visible to reviewers in SMS. We couldn’t confirm the email notification. Please don’t resubmit.')
+      }
     }
   })
 
@@ -275,7 +294,8 @@ export default function StaffAbsence() {
           {!records.reviewer && <p className="mb-0">Your admin access couldn’t be verified. Ask the school office to check your role.</p>}
           {records.reviewer && !records.inbox.length && <p className="mb-0">No requests awaiting approval.</p>}
           {records.inbox.map((item) => (
-            <details key={item.id} className="border-top py-3">
+            <details key={item.id} className="border-top py-3" open={item.id === reviewId}
+              ref={item.id === reviewId ? linkedRequest : null}>
               <summary>
                 <span className="fw-semibold">{item.fields.name}</span> · {item.fields.startDate} · {divisionOptions[item.fields.division]}
                 {item.isOwn ? (
@@ -312,7 +332,8 @@ export default function StaffAbsence() {
           {!records.reviewer && <p className="mb-0">Your admin access couldn’t be verified. Ask the school office to check your role.</p>}
           {records.reviewer && !(records.history || []).length && <p className="mb-0">No approved or declined requests yet.</p>}
           {[...(records.history || [])].sort((a, b) => dateValue(b.decidedAt).localeCompare(dateValue(a.decidedAt))).map((item) => (
-            <details key={item.id} className="border-top py-3">
+            <details key={item.id} className="border-top py-3" open={item.id === reviewId}
+              ref={item.id === reviewId ? linkedRequest : null}>
               <summary>{item.fields.name} · {item.fields.startDate} · {statuses[item.status]}</summary>
               <div className="mt-3">
                 <p className="text-body-secondary">Decision by {item.decidedBy} on {dateValue(item.decidedAt).slice(0, 10)}</p>
